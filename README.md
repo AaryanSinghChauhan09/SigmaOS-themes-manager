@@ -1,6 +1,6 @@
 # SigmaOS-themes-manager
 
-Themes manager for SigmaOS inspired by Linux Mint
+Themes manager for SigmaOS SigmaOS-native component
 
 - **Category:** Desktop/UI
 - **Engine:** themes_manager
