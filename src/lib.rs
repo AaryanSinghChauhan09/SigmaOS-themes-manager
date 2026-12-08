@@ -1,240 +1,219 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-themes-manager: mint themes manager component model.
+//! SigmaOS-themes-manager — GTK/icon/cursor theme inventory.
 //!
-//! Real implementation: themes, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Scans theme directories (/usr/share/themes, ~/.themes,
+//! /usr/share/icons, ~/.icons, /usr/share/icons/*/cursors),
+//! detects current theme via gsettings/xrdb, and validates
+//! theme completeness (gtk-2.0/3.0/4.0 dirs, index.theme).
 
-use std::collections::BTreeMap;
-use std::fmt;
+use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A discovered theme.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Theme {
-    pub id: String,
     pub name: String,
-    pub kind: String,
-    pub detail: String,
+    pub kind: ThemeKind,
+    pub path: PathBuf,
+    pub gtk_versions: Vec<u32>, // 2,3,4 present
+    pub has_index: bool,
+    pub complete: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
-    pub id: String,
-    pub subject: String,
-    pub detail: String,
-    pub timestamp: u64,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ThemeKind {
+    Gtk,
+    Icon,
+    Cursor,
+    Other,
 }
 
-#[derive(Debug)]
-pub enum MintThemesManagerError {
-    EmptyThemeName,
-    DuplicateTheme(String),
-    EmptyEventSubject,
-    Io(std::io::Error),
-    CorruptLine(usize),
-}
-
-impl fmt::Display for MintThemesManagerError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyThemeName => write!(f, "theme name must not be empty"),
-            Self::DuplicateTheme(id) => write!(f, "duplicate theme {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
-            Self::Io(e) => write!(f, "io error: {e}"),
-            Self::CorruptLine(n) => write!(f, "corrupt store line {n}"),
-        }
+/// Classify a theme dir by context.
+pub fn classify_dir(dir: &Path) -> ThemeKind {
+    let s = dir.display().to_string();
+    if s.contains("/themes/") || s.ends_with("themes") {
+        ThemeKind::Gtk
+    } else if s.contains("/icons/") || s.contains("/.icons/") {
+        ThemeKind::Icon
+    } else if s.contains("cursors") {
+        ThemeKind::Cursor
+    } else {
+        ThemeKind::Other
     }
 }
 
-impl std::error::Error for MintThemesManagerError {}
-
-pub struct MintThemesManager {
-    pub name: String,
-    themes: BTreeMap<String, Theme>,
-    events: BTreeMap<String, Event>,
-}
-
-impl MintThemesManager {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            themes: BTreeMap::new(),
-            events: BTreeMap::new(),
+/// Scan one theme root for themes.
+pub fn scan_themes(root: &Path, kind: ThemeKind) -> Vec<Theme> {
+    let mut out = Vec::new();
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return out;
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        if !p.is_dir() {
+            continue;
         }
-    }
-
-    pub fn add_theme(&mut self, item: Theme) -> Result<(), MintThemesManagerError> {
-        if item.name.trim().is_empty() {
-            return Err(MintThemesManagerError::EmptyThemeName);
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
         }
-        let id = item.id.clone();
-        if self.themes.contains_key(&id) {
-            return Err(MintThemesManagerError::DuplicateTheme(id.clone()));
-        }
-        self.themes.insert(id, item);
-        Ok(())
-    }
-
-    pub fn theme_count(&self) -> usize {
-        self.themes.len()
-    }
-
-    pub fn get_theme(&self, id: &str) -> Option<&Theme> {
-        self.themes.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), MintThemesManagerError> {
-        if event.subject.trim().is_empty() {
-            return Err(MintThemesManagerError::EmptyEventSubject);
-        }
-        self.events.insert(event.id.clone(), event);
-        Ok(())
-    }
-
-    pub fn event_count(&self) -> usize {
-        self.events.len()
-    }
-
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
-    }
-    /// Iterate all items in deterministic (id-sorted) order.
-    pub fn themes(&self) -> impl Iterator<Item = &Theme> {
-        self.themes.values()
-    }
-
-    /// Iterate all events in deterministic (id-sorted) order.
-    pub fn events(&self) -> impl Iterator<Item = &Event> {
-        self.events.values()
-    }
-
-    /// Persist items and events to `path` in a tab-separated text format.
-    /// Field tabs/newlines are flattened to spaces on write.
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
-        let mut out = String::new();
-        for it in self.themes.values() {
-            out.push_str(&format!(
-                "M\t{}\t{}\t{}\t{}\n",
-                flat(&it.id),
-                flat(&it.name),
-                flat(&it.kind),
-                flat(&it.detail)
-            ));
-        }
-        for e in self.events.values() {
-            out.push_str(&format!(
-                "E\t{}\t{}\t{}\t{}\n",
-                flat(&e.id),
-                flat(&e.subject),
-                flat(&e.detail),
-                e.timestamp
-            ));
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, out)
-    }
-
-    /// Load items and events previously written by `save_to`.
-    /// Missing files yield an empty store; malformed lines are rejected.
-    pub fn load_from(path: &std::path::Path) -> Result<Self, MintThemesManagerError> {
-        let mut store = Self::new("default");
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(store),
-            Err(e) => return Err(MintThemesManagerError::Io(e)),
-        };
-        for (lineno, line) in text.lines().enumerate() {
-            let bad = || MintThemesManagerError::CorruptLine(lineno + 1);
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["M", id, name, kind, detail] => {
-                    store
-                        .add_theme(Theme {
-                            id: (*id).into(),
-                            name: (*name).into(),
-                            kind: (*kind).into(),
-                            detail: (*detail).into(),
-                        })
-                        .map_err(|_| bad())?;
-                }
-                ["E", id, subject, detail, ts] => {
-                    let timestamp = ts.parse::<u64>().map_err(|_| bad())?;
-                    store
-                        .add_event(Event {
-                            id: (*id).into(),
-                            subject: (*subject).into(),
-                            detail: (*detail).into(),
-                            timestamp,
-                        })
-                        .map_err(|_| bad())?;
-                }
-                _ => return Err(bad()),
+        let mut gtk_versions = Vec::new();
+        for v in [2u32, 3, 4] {
+            if p.join(format!("gtk-{v}.0")).is_dir() {
+                gtk_versions.push(v);
             }
         }
-        Ok(store)
+        let has_index = p.join("index.theme").is_file();
+        let complete = has_index && !gtk_versions.is_empty();
+        out.push(Theme {
+            name,
+            kind,
+            path: p.clone(),
+            gtk_versions,
+            has_index,
+            complete,
+        });
     }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// Scan all standard theme roots.
+pub fn scan_all() -> Vec<Theme> {
+    let mut out = Vec::new();
+    let roots: &[(&str, ThemeKind)] = &[
+        ("/usr/share/themes", ThemeKind::Gtk),
+        ("/usr/local/share/themes", ThemeKind::Gtk),
+        ("~/.themes", ThemeKind::Gtk),
+        ("/usr/share/icons", ThemeKind::Icon),
+        ("~/.icons", ThemeKind::Icon),
+        ("/usr/share/icons", ThemeKind::Cursor), // cursors subdir handled below
+    ];
+    for (r, k) in roots {
+        let path = if let Some(rest) = r.strip_prefix("~/") {
+            PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest)
+        } else {
+            PathBuf::from(r)
+        };
+        out.extend(scan_themes(&path, *k));
+    }
+    // cursor themes live under <icon-theme>/cursors
+    for theme_dir in [
+        "/usr/share/icons",
+        &format!("{}/.icons", std::env::var("HOME").unwrap_or_default()),
+    ] {
+        let Ok(rd) = std::fs::read_dir(theme_dir) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let cur = e.path().join("cursors");
+            if cur.is_dir() {
+                out.push(Theme {
+                    name: format!("{}/cursors", e.file_name().to_string_lossy()),
+                    kind: ThemeKind::Cursor,
+                    path: cur,
+                    gtk_versions: vec![],
+                    has_index: true,
+                    complete: true,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Parse `gsettings get org.gnome.desktop.interface gtk-theme`.
+pub fn parse_gsettings_theme(out: &str) -> Option<String> {
+    let v = out.trim().trim_matches('\'').trim_matches('"');
+    if v.is_empty() || v == "''" {
+        None
+    } else {
+        Some(v.to_string())
+    }
+}
+
+/// Detect current GTK theme via gsettings (live).
+pub fn current_gtk_theme() -> Option<String> {
+    let out = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "gtk-theme"])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_gsettings_theme(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Check whether `name` exists among scanned themes of a kind.
+pub fn has_theme(themes: &[Theme], kind: ThemeKind, name: &str) -> bool {
+    themes.iter().any(|t| t.kind == kind && t.name == name)
+}
+
+/// Findings: incomplete themes, missing current theme.
+pub fn findings(themes: &[Theme], current: Option<&str>) -> Vec<String> {
+    let mut f = Vec::new();
+    for t in themes
+        .iter()
+        .filter(|t| !t.complete && t.kind == ThemeKind::Gtk)
+    {
+        f.push(format!(
+            "incomplete GTK theme '{}' (gtk={:?}, index={})",
+            t.name, t.gtk_versions, t.has_index
+        ));
+    }
+    if let Some(c) = current {
+        if !has_theme(themes, ThemeKind::Gtk, c) {
+            f.push(format!("current theme '{c}' not found in scan dirs"));
+        }
+    }
+    f
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
-    fn sample_theme(id: &str, name: &str) -> Theme {
-        Theme {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
+    fn mk_tree(base: &Path, theme: &str, gtk3: bool, index: bool) {
+        let t = base.join(theme);
+        fs::create_dir_all(&t).unwrap();
+        if gtk3 {
+            fs::create_dir_all(t.join("gtk-3.0")).unwrap();
+        }
+        if index {
+            fs::write(t.join("index.theme"), "[Theme]\nName=x\n").unwrap();
         }
     }
 
     #[test]
-    fn test_create() {
-        let m = MintThemesManager::new("MintThemesManager");
-        assert_eq!(m.name, "MintThemesManager");
-        assert_eq!(m.theme_count(), 0);
-        assert_eq!(m.event_count(), 0);
+    fn scan_and_classify() {
+        let d = std::env::temp_dir().join(format!("themes-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        mk_tree(&d, "Adwaita", true, true);
+        mk_tree(&d, "Broken", false, true);
+        let v = scan_themes(&d, ThemeKind::Gtk);
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().find(|t| t.name == "Adwaita").unwrap().complete);
+        assert!(!v.iter().find(|t| t.name == "Broken").unwrap().complete);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
-    fn test_add_theme() {
-        let mut m = MintThemesManager::new("MintThemesManager");
-        m.add_theme(sample_theme("a1", "Alpha")).unwrap();
-        assert_eq!(m.theme_count(), 1);
-        assert!(m.get_theme("a1").is_some());
+    fn gsettings_parse() {
+        assert_eq!(parse_gsettings_theme("'Adwaita'\n"), Some("Adwaita".into()));
+        assert_eq!(parse_gsettings_theme("''\n"), None);
     }
 
     #[test]
-    fn test_empty_name_rejected() {
-        let mut m = MintThemesManager::new("MintThemesManager");
-        assert!(m.add_theme(sample_theme("x", "   ")).is_err());
-    }
-
-    #[test]
-    fn test_duplicate_rejected() {
-        let mut m = MintThemesManager::new("MintThemesManager");
-        m.add_theme(sample_theme("x", "One")).unwrap();
-        assert!(m.add_theme(sample_theme("x", "Two")).is_err());
-    }
-
-    #[test]
-    fn test_event_validation() {
-        let mut m = MintThemesManager::new("MintThemesManager");
-        let bad = Event {
-            id: "e1".into(),
-            subject: "".into(),
-            detail: String::new(),
-            timestamp: 0,
-        };
-        assert!(m.add_event(bad).is_err());
-        let good = Event {
-            id: "e1".into(),
-            subject: "boot".into(),
-            detail: String::new(),
-            timestamp: 1,
-        };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+    fn findings_missing_current() {
+        let t = vec![Theme {
+            name: "A".into(),
+            kind: ThemeKind::Gtk,
+            path: PathBuf::from("/x"),
+            gtk_versions: vec![3],
+            has_index: true,
+            complete: true,
+        }];
+        let f = findings(&t, Some("Nope"));
+        assert!(f.iter().any(|s| s.contains("Nope")));
     }
 }

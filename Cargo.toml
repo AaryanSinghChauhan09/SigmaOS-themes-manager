@@ -8,3 +8,7 @@ description = "SigmaOS mint-themes-manager component"
 [lib]
 name = "sigmaos_themes_manager"
 path = "src/lib.rs"
+
+[[bin]]
+name = "SigmaOS-themes-manager"
+path = "src/main.rs"
