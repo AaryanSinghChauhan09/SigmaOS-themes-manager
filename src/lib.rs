@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-themes-manager — GTK/icon/cursor theme inventory.
 //!
 //! Scans theme directories (/usr/share/themes, ~/.themes,
