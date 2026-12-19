@@ -1,6 +1,6 @@
 ---
 name: sigmaos-themes-manager-maintenance
-description: Maintain SigmaOS-themes-manager (system): Themes manager for SigmaOS SigmaOS-native component
+description: "Maintain SigmaOS-themes-manager (system): Themes manager for SigmaOS SigmaOS-native component"
 ---
 
 # SigmaOS-themes-manager Maintenance & Parity Skill
