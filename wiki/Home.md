@@ -1,6 +1,6 @@
 # SigmaOS-themes-manager
 
-Themes manager for SigmaOS SigmaOS-native component
+SigmaOS-themes-manager — GTK/icon/cursor theme inventory.
 
 ## Overview
 
