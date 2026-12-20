@@ -3,7 +3,7 @@ name = "SigmaOS-themes-manager"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "Themes manager for SigmaOS SigmaOS-native component"
+description = "SigmaOS-themes-manager — GTK/icon/cursor theme inventory"
 upstream = []
 
 [contract]
