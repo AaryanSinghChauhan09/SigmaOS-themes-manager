@@ -1,10 +1,10 @@
 # SigmaOS-themes-manager Component Wiki
 
-Themes manager for SigmaOS SigmaOS-native component
+SigmaOS-themes-manager — GTK/icon/cursor theme inventory
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `SigmaOS-themes-manager`, `sigmaos-themes-manager`
 - **Maturity:** Implemented
 - **Language:** rust
 
