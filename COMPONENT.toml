@@ -7,7 +7,7 @@ description = "SigmaOS-themes-manager — GTK/icon/cursor theme inventory"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["SigmaOS-themes-manager", "sigmaos-themes-manager"]
 depends_on = []
 
 [maturity]
