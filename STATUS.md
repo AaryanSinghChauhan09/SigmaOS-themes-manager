@@ -4,7 +4,7 @@
 
 ## 1. Current Working Status
 
-- **Description:** SigmaOS-themes-manager — GTK/icon/cursor theme inventory
+- **Description:** GTK/icon/cursor theme inventory
 - **Working State:** **Implemented & Tested**
 - **Component Metadata:** Name `SigmaOS-themes-manager` · Version `0.1.0` · Kind `themes_manager` · Category `Desktop/UI`
 - **Declared Maturity:** `Implemented` | **Active Registry (`COMPONENTS-ACTIVE.toml`):** No

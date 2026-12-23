@@ -1,6 +1,6 @@
 # SigmaOS-themes-manager
 
-- **Description:** SigmaOS-themes-manager — GTK/icon/cursor theme inventory
+- **Description:** GTK/icon/cursor theme inventory
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~248 non-empty LOC
 - **Tests:** `tests/` present

@@ -1,6 +1,6 @@
 # SigmaOS-themes-manager Component Wiki
 
-SigmaOS-themes-manager — GTK/icon/cursor theme inventory
+GTK/icon/cursor theme inventory
 
 ## Component contract
 

@@ -3,7 +3,7 @@ name = "SigmaOS-themes-manager"
 tier = 2
 stability = "beta"
 language = "rust"
-description = "SigmaOS-themes-manager — GTK/icon/cursor theme inventory"
+description = "GTK/icon/cursor theme inventory"
 license = "GPL-3.0-or-later"
 upstream = []
 
