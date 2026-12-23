@@ -20,7 +20,7 @@ Use this skill whenever modifying `SigmaOS-themes-manager` code, tests, manifest
 | **Language** | rust |
 | **License** | GPL-3.0-or-later |
 | **Tier** | Tier 2 |
-| **Provides** | "component" |
+| **Provides** | "SigmaOS-themes-manager", "sigmaos-themes-manager" |
 | **Depends on** | None declared |
 
 ## 2. Current Status
